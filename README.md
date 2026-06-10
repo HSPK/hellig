@@ -12,6 +12,7 @@ terminal in the spirit of Claude Code.
 
 [![PyPI](https://img.shields.io/pypi/v/hellig.svg)](https://pypi.org/project/hellig/)
 [![Python](https://img.shields.io/pypi/pyversions/hellig.svg)](https://pypi.org/project/hellig/)
+[![Docs](https://img.shields.io/badge/docs-hspk.github.io%2Fhellig-blue)](https://hspk.github.io/hellig/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](#license)
 
 ## Install
@@ -131,7 +132,18 @@ class MyLLMCompiler:
 uv sync
 uv run hg --help
 uv build
+
+# Docs
+uv sync --group docs
+uv run mkdocs serve   # http://127.0.0.1:8000
 ```
+
+## Documentation
+
+Full docs live at **<https://hspk.github.io/hellig/>** — concepts, CLI
+reference, the stub compiler grammar, instruction-set reference, the
+programmatic Python API, and extension recipes (custom agents/tools, LLM
+compilers, persistent sessions).
 
 ## Roadmap
 

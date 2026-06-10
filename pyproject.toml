@@ -26,9 +26,17 @@ dependencies = [
 Homepage = "https://github.com/HSPK/hellig"
 Repository = "https://github.com/HSPK/hellig"
 Issues = "https://github.com/HSPK/hellig/issues"
+Documentation = "https://hspk.github.io/hellig/"
 
 [project.scripts]
 hg = "hellig.cli:main"
+
+[dependency-groups]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+    "pymdown-extensions>=10.7",
+]
 
 [build-system]
 requires = ["uv_build>=0.11.19,<0.12.0"]
