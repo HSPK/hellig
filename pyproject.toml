@@ -1,0 +1,35 @@
+[project]
+name = "hellig"
+version = "0.0.1"
+description = "Multi-agent natural language orchestration programming framework."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [
+    { name = "HSPK", email = "whxway@whu.edu.cn" }
+]
+requires-python = ">=3.10"
+keywords = ["agents", "llm", "orchestration", "natural-language", "framework"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+]
+dependencies = [
+    "click>=8.1.7",
+]
+
+[project.urls]
+Homepage = "https://github.com/HSPK/hellig"
+Repository = "https://github.com/HSPK/hellig"
+Issues = "https://github.com/HSPK/hellig/issues"
+
+[project.scripts]
+hg = "hellig.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.19,<0.12.0"]
+build-backend = "uv_build"
