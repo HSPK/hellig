@@ -1,78 +1,128 @@
 # Hellig
 
-> Multi-agent **natural language orchestration programming** framework.
+> A **natural language programming** framework powered by multi-agent orchestration.
 
-Hellig lets you compose programs out of natural language steps that are dispatched
-to specialized agents. Treat prompts as instructions, agents as functions, and an
-orchestrator as the runtime that wires them together.
+Hellig treats natural language as a programming language. The `hg` command is its
+**compiler + interpreter**: it turns what you type into an agent program — a small
+sequence of instructions like *say*, *ask the user*, *call an agent*, *invoke a
+tool* — and runs that program on the Hellig runtime. The runtime can pause to ask
+follow-up questions, carry conversational state across turns, and dispatch work
+to any agent you register. Think of it as a tiny, hackable agent OS for the
+terminal in the spirit of Claude Code.
 
 [![PyPI](https://img.shields.io/pypi/v/hellig.svg)](https://pypi.org/project/hellig/)
 [![Python](https://img.shields.io/pypi/pyversions/hellig.svg)](https://pypi.org/project/hellig/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](#license)
 
-## Why Hellig
-
-Modern LLM applications quickly outgrow a single prompt. Hellig provides a tiny,
-opinionated core so you can:
-
-- **Describe work in natural language** and let agents do the heavy lifting.
-- **Compose programs** as ordered steps, with named outputs feeding later prompts.
-- **Swap agent runtimes** (any LLM client, a local model, or a stub for tests)
-  without rewriting your orchestration.
-- **Operate from the terminal** with the `hg` CLI for quick experiments.
-
 ## Install
 
 ```bash
-pip install hellig
-# or
-uv add hellig
+pip install hellig          # or: uv add hellig
+hg                          # start an interactive session
 ```
 
-## Quick start
+## Mental model
 
-```python
-from hellig import Agent, Orchestrator, Program
-
-def echo_runtime(prompt: str, **_: object) -> str:
-    return prompt.upper()
-
-researcher = Agent(name="researcher", instructions="You research topics.", runtime=echo_runtime)
-writer = Agent(name="writer", instructions="You write summaries.", runtime=echo_runtime)
-
-program = (
-    Program(name="brief")
-    .add("researcher", "Collect facts about {topic}", output="facts")
-    .add("writer", "Write a 3-bullet summary of:\n{facts}", output="summary")
-)
-
-orchestrator = Orchestrator().register(researcher).register(writer)
-result = orchestrator.run(program, topic="agentic programming")
-print(result["summary"])
+```
+┌───────────────┐   compile    ┌──────────────┐   execute    ┌──────────────┐
+│  natural lang │ ───────────▶ │   Program    │ ───────────▶ │   Runtime    │
+│  (what you    │              │  (sequence   │              │ (agents +    │
+│   typed)      │              │   of ops)    │              │  tools + IO) │
+└───────────────┘              └──────────────┘              └──────┬───────┘
+                                                                    │
+                                                              asks ↕ user
 ```
 
-## Core concepts
+* **Compiler** — turns NL into a `Program`. The default `StubCompiler` does
+  offline line-based parsing; swap in an LLM-backed compiler for real NLP.
+* **Runtime** — executes instructions, holds the scope, and routes calls to
+  agents/tools. The runtime can **call back to the user** mid-program (`ask`).
+* **Session** — wraps compiler + runtime for multi-turn conversations and keeps
+  history so later turns build on earlier scope.
 
-| Concept | Description |
-| --- | --- |
-| `Agent` | A named worker with optional instructions, runtime, and tools. |
-| `Program` | An ordered sequence of natural language `Step`s with named outputs. |
-| `Orchestrator` | Registers agents and executes programs, threading outputs into later prompts. |
+## The instruction set
 
-Steps use `str.format` substitution, so any prior step's `output` (and any
-context kwargs passed to `run`) is available as a placeholder.
+The runtime understands a small core ISA. The compiler emits these from NL:
 
-## CLI
+| Op    | Meaning                                                      |
+| ----- | ------------------------------------------------------------ |
+| `say`  | print a message to the user (supports `{var}` substitution)  |
+| `ask`  | ask the user a question, bind the reply to a variable        |
+| `call` | call a registered agent with a prompt, bind the result       |
+| `tool` | invoke a registered tool function with kwargs                |
+| `set`  | bind a literal value into scope                              |
+| `done` | halt execution                                               |
 
-The package installs an `hg` command powered by [Click](https://click.palletsprojects.com/):
+## `hg` directives (built-in stub compiler)
+
+Outside of an LLM-backed compiler, you can drive the runtime with a tiny
+declarative syntax — one instruction per line:
+
+```
+? What city are you in? -> city     # ask
+@weather forecast for {city} -> fc  # call agent 'weather'
+: The forecast is {fc}.             # say
+!echo text=hello -> greeting        # tool
+```
+
+Any line without a directive prefix is sent to the default agent.
+
+## Interactive session
+
+```text
+$ hg
+hellig 0.0.1 — natural language programming.
+...
+hg » ? What's your name? -> name
+What's your name? › Hang
+hg » : Hi {name}, welcome to Hellig!
+Hi Hang, welcome to Hellig!
+hg » /scope
+name = 'Hang'
+hg » /exit
+```
+
+REPL commands: `/help`, `/history`, `/scope`, `/reset`, `/compile <src>`, `/exit`.
+
+## One-shot
 
 ```bash
-hg --help
-hg version
-hg hello HSPK
-hg run --agent researcher --agent writer \
-       --step researcher "Find facts about Hellig" \
-       --step writer "Summarize the facts"
+hg run "? What's your name? -> name
+: Hello {name}!" --show-program
+```
+
+`hg compile "..."` prints the compiled program without running it.
+
+## Programmatic API
+
+```python
+from hellig import Agent, Runtime, Session, StubCompiler
+from hellig.io import ScriptedIO
+
+io = ScriptedIO(answers=["Hang"])
+runtime = Runtime(io=io).register_agent(Agent(name="main"))
+session = Session(compiler=StubCompiler(), runtime=runtime)
+
+session.turn("? What's your name? -> name\n: Hello {name}!")
+print(runtime.scope["name"])   # → 'Hang'
+print(io.transcript)
+```
+
+## Plugging in an LLM compiler
+
+`Compiler` is a Protocol — implement `compile(source, context) -> Program` and
+return any sequence of `Instruction`s. Your LLM can emit the program as JSON,
+which you decode into instructions; the runtime takes it from there.
+
+```python
+from hellig import Compiler, Instruction, Program
+
+class MyLLMCompiler:
+    def __init__(self, llm): self.llm = llm
+    def compile(self, source, context=None):
+        plan = self.llm.plan(source, context)   # returns list[dict]
+        instrs = [Instruction(op=p["op"], args=p.get("args", {})) for p in plan]
+        return Program(source=source, instructions=instrs)
 ```
 
 ## Development
@@ -85,10 +135,10 @@ uv build
 
 ## Roadmap
 
-- Pluggable LLM runtimes (OpenAI, Anthropic, local).
-- Tool calling and structured outputs.
-- Parallel and conditional steps.
-- Persistent traces for debugging.
+* LLM-backed compiler reference implementation (OpenAI / Anthropic / local).
+* Conditional and parallel instructions.
+* Tool calling with typed schemas.
+* Persistent session transcripts & replay.
 
 ## License
 
